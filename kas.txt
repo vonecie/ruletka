@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<title>Kasyno Multiplayer 🎰</title>
+<style>
+body {
+    background: radial-gradient(circle, #111, #000);
+    color: white;
+    text-align: center;
+    font-family: Arial;
+}
+
+canvas {
+    margin-top: 10px;
+}
+
+.pointer {
+    width: 0;
+    height: 0;
+    border-left: 15px solid transparent;
+    border-right: 15px solid transparent;
+    border-bottom: 30px solid white;
+    margin: auto;
+}
+
+button, input, select {
+    margin: 5px;
+    padding: 10px;
+    border-radius: 8px;
+    border: none;
+}
+
+button {
+    background: gold;
+    cursor: pointer;
+}
+
+#history {
+    max-height: 120px;
+    overflow-y: auto;
+    border: 1px solid #333;
+    margin: 10px;
+    padding: 5px;
+}
+</style>
+</head>
+<body>
+
+<h1>🎰 Kasyno</h1>
+
+<div class="pointer"></div>
+<canvas id="wheel" width="420" height="420"></canvas>
+
+<p>👤 Gracz: <span id="player">1</span></p>
+<p>💰 Saldo: <span id="money">1000</span>$</p>
+
+<input type="number" id="betAmount" value="100">
+<select id="betType">
+    <option value="red">Czerwone</option>
+    <option value="black">Czarne</option>
+    <option value="number">Liczba</option>
+</select>
+<input type="number" id="betNumber" placeholder="0-36">
+
+<br>
+<button onclick="spin()">Zakręć</button>
+<button onclick="allIn()">💀 ALL IN</button>
+<button onclick="nextPlayer()">➡️ Zmień gracza</button>
+
+<p id="result"></p>
+
+<h3>🧾 Historia</h3>
+<div id="history"></div>
+
+<audio id="spinSound" src="https://actions.google.com/sounds/v1/ambiences/roulette_wheel.ogg"></audio>
+<audio id="tickSound" src="https://actions.google.com/sounds/v1/foley/click.ogg"></audio>
+
+<script>
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+
+const order = [0,32,15,19,4,21,2,25,17,34,6,27,13,36,
+11,30,8,23,10,5,24,16,33,1,20,14,31,9,
+22,18,29,7,28,12,35,3,26];
+
+const red = [1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36];
+
+const numbers = order.map(n => ({
+    num: n,
+    color: n === 0 ? "green" : (red.includes(n) ? "red" : "black")
+}));
+
+let players = [1000,1000,1000];
+let currentPlayer = 0;
+
+let angle = 0;
+let ballAngle = 0;
+
+const arc = 2 * Math.PI / numbers.length;
+
+function draw() {
+    for (let i = 0; i < numbers.length; i++) {
+        ctx.beginPath();
+        ctx.fillStyle = numbers[i].color;
+        ctx.moveTo(210,210);
+        ctx.arc(210,210,200,i*arc,(i+1)*arc);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(210,210);
+        ctx.rotate(i*arc+arc/2);
+        ctx.fillStyle="white";
+        ctx.fillText(numbers[i].num,150,5);
+        ctx.restore();
+    }
+
+    // kulka
+    ctx.beginPath();
+    ctx.fillStyle="white";
+    ctx.arc(
+        210 + Math.cos(ballAngle)*170,
+        210 + Math.sin(ballAngle)*170,
+        6,0,Math.PI*2
+    );
+    ctx.fill();
+}
+
+function spin() {
+    let bet = +betAmount.value;
+    let type = betType.value;
+    let betNum = +betNumber.value;
+
+    if (bet > players[currentPlayer]) return alert("Brak kasy");
+
+    spinSound.play();
+
+    let spinPower = Math.random()*2000+3000;
+    let start = performance.now();
+
+    function animate(now){
+        let t = Math.min((now-start)/4000,1);
+
+        angle = spinPower*(1-Math.pow(1-t,3));
+        ballAngle -= 0.3;
+
+        tickSound.play();
+
+        ctx.clearRect(0,0,420,420);
+
+        ctx.save();
+        ctx.translate(210,210);
+        ctx.rotate(angle*Math.PI/180);
+        ctx.translate(-210,-210);
+
+        draw();
+        ctx.restore();
+
+        if(t<1){
+            requestAnimationFrame(animate);
+        } else {
+            let index = Math.floor(numbers.length - (angle/360*numbers.length)%numbers.length);
+            let resultNum = numbers[index].num;
+            let resultColor = numbers[index].color;
+
+            let win = false;
+
+            if(type==="red" && resultColor==="red") win=true;
+            if(type==="black" && resultColor==="black") win=true;
+            if(type==="number" && resultNum===betNum) win=true;
+
+            if(win){
+                let payout = type==="number"?bet*12:bet*2;
+                players[currentPlayer]+=payout;
+                result.innerHTML="✅ WYGRANA "+payout+"$";
+            } else {
+                players[currentPlayer]-=bet;
+                result.innerHTML="❌ PRZEGRANA";
+            }
+
+            money.innerText = players[currentPlayer];
+            addHistory(resultNum);
+        }
+    }
+
+    requestAnimationFrame(animate);
+}
+
+function addHistory(num){
+    history.innerHTML = num + " | " + history.innerHTML;
+}
+
+function allIn(){
+    betAmount.value = players[currentPlayer];
+}
+
+function nextPlayer(){
+    currentPlayer = (currentPlayer+1)%players.length;
+    player.innerText = currentPlayer+1;
+    money.innerText = players[currentPlayer];
+}
+
+draw();
+</script>
+
+</body>
+</html>
